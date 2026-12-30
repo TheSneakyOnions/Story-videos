@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Upload schedule</title>
+<meta name="claude:search" content="A live schedule of YouTube and TikTok video uploads queued in Metricool. Shows the next upload with a countdown, a day-by-day list with thumbnails, a month calendar, and filters by platform and by scheduled or draft. Bright toy-town colours. Also: content calendar, posting planner, social media queue.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17123a);--ink:light-dark(#24174a,#f3efff);--soft:light-dark(#5c5180,#bdb3e0);--sky:light-dark(#b9e5f7,#2a2163);--line:light-dark(#dcd6ee,#40367a);--hot:light-dark(#c92f27,#ff8d80);--draft:light-dark(#ffd95c,#ffd95c);--btn:light-dark(#24174a,#f3efff);--btnink:light-dark(#fff,#17123a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.5 Nunito,ui-rounded,system-ui,sans-serif;overflow-x:clip}
+.band{padding:28px max(16px,calc((100vw - 1100px)/2))}
+header{background:var(--sky)}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(32px,5vw,48px);font-weight:900;line-height:1.05;text-wrap:balance}
+h2{font-size:24px;font-weight:900;line-height:1.2}
+h3{font-size:18px;font-weight:900;line-height:1.25}
+a{color:inherit;text-underline-offset:3px}
+button{font:700 16px/1 Nunito,system-ui,sans-serif;color:inherit;background:none;border:2px solid var(--ink);border-radius:12px;min-height:44px;padding:0 16px;cursor:pointer}
+button[aria-pressed=true],button.main{background:var(--btn);color:var(--btnink);border-color:var(--btn)}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:20px;font-size:15px}
+#next{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,300px);gap:32px;align-items:center}
+#next .pic{border-radius:20px}
+#count{font-size:clamp(24px,4vw,34px);font-weight:900;font-variant-numeric:tabular-nums;margin:14px 0 4px}
+#warn{background:var(--draft);color:#24174a;font-weight:700}
+#warn.band{padding-block:14px}
+.pic{display:block;width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:12px;background:var(--sky)}
+.blank{display:grid;place-items:center;font-weight:900;font-size:22px;border:2px solid var(--line)}
+.bar{display:flex;flex-wrap:wrap;gap:10px 24px;margin-bottom:28px}
+.set{display:flex;flex-wrap:wrap;gap:8px}
+.day{margin-bottom:36px;scroll-margin-top:16px}
+.day h2 span{font-weight:500;font-size:16px;color:var(--soft);margin-left:8px}
+.post{display:grid;grid-template-columns:96px minmax(0,1fr);gap:18px;padding:18px 0;border-bottom:2px solid var(--line)}
+.time{font-weight:900;font-size:18px;display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center}
+.tag{font-size:14px;font-weight:700;border-radius:8px;padding:2px 9px;border:2px solid var(--ink)}
+.tag.draft{background:var(--draft);border-color:var(--draft);color:#24174a}
+.tag.bad{background:#c92f27;border-color:#c92f27;color:#fff}
+.nets{display:flex;flex-wrap:wrap;gap:4px 18px;font-size:15px;color:var(--soft)}
+.nets b{color:var(--ink)}
+details{margin-top:4px}summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;text-decoration:underline;text-underline-offset:3px}
+dl{margin:0 0 8px;display:grid;gap:10px}dt{font-size:14px;color:var(--soft)}dd{margin:0;max-width:66ch;overflow-wrap:anywhere;white-space:pre-line}
+.links{display:flex;flex-wrap:wrap;gap:6px 20px;font-weight:700}
+.mhead{display:flex;align-items:center;gap:12px;margin-bottom:14px}.mhead h2{flex:1}
+.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.grid i{font-style:normal;font-size:14px;color:var(--soft);text-align:center}
+.cell{min-height:104px;border:2px solid var(--line);border-radius:10px;padding:6px;font-weight:700;font-size:14px;line-height:1.3;text-align:left;display:flex;flex-direction:column;gap:3px;justify-content:flex-start}
+.cell.today{border-color:var(--hot)}
+.chip{border-radius:6px;padding:2px 5px;background:var(--sky);font-size:13px;white-space:nowrap;overflow:hidden}
+.chip.draft{background:var(--draft);color:#24174a}
+.note{max-width:62ch;padding:24px 0}.note button{margin-top:16px}
+footer{color:var(--soft);font-size:15px}
+@media(max-width:640px){#next{grid-template-columns:minmax(0,1fr) 116px;gap:16px}.post{grid-template-columns:76px minmax(0,1fr);gap:14px}.cell{min-height:64px;padding:4px}.chip{padding:0;height:8px;font-size:0}}
+</style></head><body>
+<header class="band">
+ <div class="top"><strong>Upload schedule</strong><span class="set" style="align-items:center"><span id="fresh" role="status"></span><button id="refresh">Refresh</button></span></div>
+ <div id="next"><div><h1 id="title">Loading your schedule…</h1><p id="count"></p><p id="when"></p></div><div id="art"></div></div>
+</header>
+<div id="warn" class="band" hidden></div>
+<main class="band">
+ <div class="bar" id="bar" hidden>
+  <div class="set" role="group" aria-label="View"><button data-k="view" data-v="list">List</button><button data-k="view" data-v="month">Month</button></div>
+  <div class="set" role="group" aria-label="Platform"><button data-k="net" data-v="all">Both</button><button data-k="net" data-v="youtube">YouTube</button><button data-k="net" data-v="tiktok">TikTok</button></div>
+  <div class="set" role="group" aria-label="Status"><button data-k="state" data-v="all">Everything</button><button data-k="state" data-v="live">Scheduled</button><button data-k="state" data-v="draft">Drafts</button></div>
+ </div>
+ <div id="out"></div>
+</main>
+<footer class="band"><p>Live from Metricool<span id="zone"></span>. To change a post, open <a href="https://app.metricool.com/">Metricool</a>. Videos come from <a href="https://github.com/thesneakyonions/story-videos">the story-videos repo</a>.</p></footer>
+<script>
+{
+const SERVER='Metricool Social Media Management',POSTS='getScheduledPosts',REPO='https://github.com/thesneakyonions/story-videos/blob/main/';
+// Repo videos that have a thumbnail in thumbs/. Add a line when a new story is added.
+const VIDEOS={'gravity-takes-tuesdays-off':3,'the-regret-machine':4,'your-number':3};
+const NAMES={youtube:'YouTube',tiktok:'TikTok'};
+const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let mcp,posts=null,tz='America/New_York',stored=0,month=null,busy=false,stops=[];
+const byBrand=new Map();
+let ui={view:'list',net:'all',state:'all'};
+try{ui={...ui,...JSON.parse(localStorage.getItem('schedule-ui')||'{}')}}catch{}
+
+// Metricool gives a wall-clock time plus a zone; turn that into a real instant.
+const offset=(t,z)=>{const p=Object.fromEntries(new Intl.DateTimeFormat('en-US',{timeZone:z,hourCycle:'h23',year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric'}).formatToParts(t).map(x=>[x.type,+x.value]));return Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(t/1000)*1000};
+const instant=(w,z)=>{const u=Date.parse(w.slice(0,19)+'Z'),g=u-offset(u,z);return u-offset(g,z)};
+const today=()=>new Intl.DateTimeFormat('en-CA',{timeZone:tz,year:'numeric',month:'2-digit',day:'2-digit'}).format(Date.now());
+const fmt=(d,o)=>new Intl.DateTimeFormat('en-US',{timeZone:'UTC',...o}).format(new Date(d+(d.length>10?'Z':'T00:00:00Z')));
+const clock=p=>fmt(p.wall,{hour:'numeric',minute:'2-digit'});
+const dayName=d=>{const n=Math.round((Date.parse(d)-Date.parse(today()))/864e5);return n===0?'Today':n===1?'Tomorrow':n===-1?'Yesterday':fmt(d,{weekday:'long'})};
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+
+function shape(p){
+ const wall=String(p.publicationDate.dateTime).slice(0,19),z=p.publicationDate.timezone||tz;
+ const name=p.tiktokData?.title||p.youtubeData?.title||p.text||'Untitled',m=/^(.*?)\s*\|\s*Part (\d+)/i.exec(name);
+ const slug=m?m[1].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'',part=m?+m[2]:0;
+ const known=Object.hasOwn(VIDEOS,slug)&&part>0&&part<=VIDEOS[slug];
+ const nets=(p.providers||[]).filter(x=>Object.hasOwn(NAMES,x.network));
+ return{wall,day:wall.slice(0,10),at:instant(wall,z),name,part,nets,text:p.text,yt:p.youtubeData,tt:p.tiktokData,draft:!!p.draft,auto:!!p.autoPublish,media:(p.media||[])[0],
+  thumb:known?`thumbs/${slug}-part-${part}.jpg`:'',file:known?`${slug}/part-${part}.mp4`:''};
+}
+const bad=n=>/ERROR|FAIL|REJECT/i.test(n.status),done=n=>/PUBLISHED/i.test(n.status);
+function status(p){
+ if(p.nets.some(bad))return['bad','Failed'];
+ if(p.nets.length&&p.nets.every(done))return['','Posted'];
+ if(p.draft)return['draft','Draft, won’t post'];
+ if(!p.auto)return['draft','Manual, won’t auto-post'];
+ return p.at<Date.now()?['','Due, waiting on Metricool']:['','Scheduled'];
+}
+const willPost=p=>!p.draft&&p.auto&&!p.nets.every(done);
+const pic=(p,alt)=>p.thumb?`<img class="pic" src="${esc(p.thumb)}" alt="${alt?esc(p.name):''}">`:`<div class="pic blank">${p.part?'Part '+p.part:'Video'}</div>`;
+const link=(u,t)=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}">${t}</a>`:'';
+const privacy=(p,n)=>{const v=n==='youtube'?p.yt?.privacy:p.tt?.privacyOption;return v?({public:'public',private:'private',unlisted:'unlisted',PUBLIC_TO_EVERYONE:'public',SELF_ONLY:'only you',MUTUAL_FOLLOW_FRIENDS:'friends',FOLLOWER_OF_CREATOR:'followers'}[v]||v):''};
+function card(p){
+ const s=status(p),row=(t,v)=>v?`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`:'';
+ return `<article class="post">${pic(p)}<div><p class="time">${esc(clock(p))} <span class="tag ${s[0]}">${s[1]}</span></p><h3>${esc(p.name)}</h3>
+ <p class="nets">${p.nets.map(n=>`<span><b>${NAMES[n.network]}</b> ${esc([privacy(p,n.network),bad(n)?'failed: '+(n.detailedStatus||''):done(n)?'posted':''].filter(Boolean).join(', '))}</span>`).join('')}</p>
+ <details><summary>Caption and video</summary><dl>${row('YouTube title',p.yt?.title)}${row('TikTok title',p.tt?.title)}${row('Caption',p.text)}</dl><p class="links">${link(p.media,'Watch the queued video')}${p.file?link(REPO+p.file,'Open in GitHub'):''}</p></details></div></article>`;
+}
+function filtered(){return posts.filter(p=>(ui.net==='all'||p.nets.some(n=>n.network===ui.net))&&(ui.state==='all'||(ui.state==='live')===willPost(p)))}
+
+function hero(){
+ const n=posts.find(p=>willPost(p)&&p.at>Date.now());
+ $('title').textContent=n?'Next up: '+n.name:posts.length?'Nothing is set to post':'Your queue is empty';
+ $('when').textContent=n?`${dayName(n.day)} at ${clock(n)} on ${n.nets.map(x=>NAMES[x.network]).join(' and ')}`:posts.length?'Everything in the queue is a draft, manual or already due.':'Schedule a video in Metricool and it shows up here.';
+ $('art').innerHTML=n?pic(n,true):'';$('art').dataset.at=n?n.at:'';
+ const d=posts.filter(p=>p.draft&&!p.nets.every(done)),f=posts.filter(p=>p.nets.some(bad));
+ $('warn').hidden=!d.length&&!f.length;
+ $('warn').textContent=[f.length?plural(f.length,'post')+' failed. Check Metricool.':'',d.length?`${plural(d.length,'post')} ${d.length===1?'is a draft':'are drafts'} and won’t go out until you schedule ${d.length===1?'it':'them'} in Metricool.`:''].filter(Boolean).join(' ');
+ tick();
+}
+function tick(){
+ const at=+$('art').dataset.at;if(!at||!posts){$('count').textContent='';return}
+ const left=at-Date.now();if(left<=0){hero();draw();return}
+ const s=Math.ceil(left/1000),d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+ $('count').textContent='in '+(d?`${d}d ${h}h ${m}m`:h?`${h}h ${m}m ${s%60}s`:`${m}m ${s%60}s`);
+}
+function draw(){
+ $('bar').hidden=false;
+ document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',ui[b.dataset.k]===b.dataset.v));
+ const list=filtered(),days=new Map();list.forEach(p=>days.set(p.day,[...(days.get(p.day)||[]),p]));
+ if(ui.view==='list'){
+  $('out').innerHTML=list.length?[...days].map(([d,l])=>`<section class="day" id="d-${esc(d)}"><h2>${esc(dayName(d))}<span>${esc(fmt(d,{month:'long',day:'numeric',year:'numeric'}))}</span></h2>${l.map(card).join('')}</section>`).join(''):`<p class="note">${posts.length?'No posts match these filters.':'Nothing is queued from the last week through the next six months.'}</p>`;
+  return;
+ }
+ month??=(posts.find(p=>p.at>Date.now())?.day||today()).slice(0,7);
+ const [y,m]=month.split('-').map(Number),lead=new Date(Date.UTC(y,m-1,1)).getUTCDay(),len=new Date(Date.UTC(y,m,0)).getUTCDate();
+ let cells='';for(let i=1;i<=len;i++){const d=`${month}-${String(i).padStart(2,'0')}`,l=days.get(d)||[],t=d===today()?' today':'';
+  const inner=i+l.map(p=>`<span class="chip ${willPost(p)?'':'draft'}">${esc(clock(p))}</span>`).join('');
+  cells+=l.length?`<button class="cell${t}" data-day="${d}" aria-label="${esc(fmt(d,{month:'long',day:'numeric'}))}, ${plural(l.length,'post')}">${inner}</button>`:`<div class="cell${t}">${inner}</div>`}
+ $('out').innerHTML=`<div class="mhead"><h2>${esc(fmt(month+'-01',{month:'long',year:'numeric'}))}</h2><button data-m="-1" aria-label="Previous month">←</button><button data-m="1" aria-label="Next month">→</button></div><div class="grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><p class="note">Yellow is a draft or manual post. The rest are set to go out. Pick a day to see its videos.</p>`;
+}
+function freshness(extra){$('fresh').textContent=extra||(stored?'Updated '+new Date(stored).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')}
+
+function unwrap(r){let v=r?.payload??r?.structuredContent??r?.content?.find(c=>c.type==='text')?.text;if(typeof v==='string')v=JSON.parse(v);v=v?.data??v?.result??v;if(typeof v==='string'){v=JSON.parse(v);v=v?.data??v}if(!Array.isArray(v))throw{code:'shape'};return v}
+function accept(id,r){
+ byBrand.set(id,unwrap(r).filter(p=>p.publicationDate?.dateTime).map(shape).filter(p=>p.nets.length));
+ posts=[...byBrand.values()].flat().sort((a,b)=>a.at-b.at);stored=r.cache?.storedAt||Date.now();
+ const open=[...document.querySelectorAll('.post')].map(x=>x.querySelector('details').open),before=document.querySelectorAll('.post').length;
+ hero();draw();const now=document.querySelectorAll('.post');if(now.length===before)now.forEach((x,i)=>x.querySelector('details').open=open[i]);freshness();
+}
+const DENIED=['needs_reauth','server_not_connected','blocked_by_policy','approval_required','consent_required','not_in_manifest','not_granted','selection_required'];
+function fail(e){
+ const c=e?.code;
+ if(posts&&!DENIED.includes(c)){freshness('Couldn’t refresh. Showing the last update');return}
+ posts=null;byBrand.clear();$('bar').hidden=$('warn').hidden=true;$('count').textContent=$('when').textContent=$('art').innerHTML='';$('art').dataset.at='';freshness(' ');
+ const [t,b]={needs_reauth:['Metricool needs you to sign in again','Reconnect Metricool in claude.ai Settings, Connectors, then try again.'],
+  server_not_connected:['Metricool isn’t connected','Add or connect it in claude.ai Settings, Connectors, then try again.'],
+  selection_required:['Choose a Metricool connection','You have more than one. Try again and pick the one to use.'],
+  approval_required:['This page needs your OK','Allow it to read your Metricool schedule. It can’t change or post anything.'],
+  consent_required:['This page needs your OK','Allow it to read your Metricool schedule. It can’t change or post anything.'],
+  not_in_manifest:['Metricool is turned off for this page','Allow the connector for this page, then try again.'],
+  blocked_by_policy:['Metricool’s schedule isn’t available here','Check that the connector’s read tools are switched on.'],
+  none:['Open this page in Claude','The schedule loads through your Metricool connection, which only works when you’re signed in to claude.ai.'],
+  shape:['Metricool sent something unexpected','Its format may have changed. Ask Claude to update this page.']}[c]||['Couldn’t reach Metricool','It may be briefly unavailable. Wait a moment and try again.'];
+ $('title').textContent=t;$('out').innerHTML=`<div class="note"><p>${b}</p>${c==='none'?'':'<button class="main" data-retry>Try again</button>'}</div>`;
+}
+async function load(force){
+ if(busy)return;busy=true;$('refresh').disabled=true;freshness('Updating…');
+ try{
+  mcp??=await claude.use('mcp');if(!mcp)throw{code:'none'};
+  const opt=force?{cache:{refresh:true}}:{cache:{staleTime:60000}};
+  const brands=unwrap(await mcp.callTool(SERVER,'getBrandSettings',{},opt));
+  stops.forEach(f=>f());stops=[];
+  if(brands[0]?.timezone)tz=brands[0].timezone;
+  $('zone').textContent=', times in '+(new Intl.DateTimeFormat('en-US',{timeZone:tz,timeZoneName:'longGeneric'}).formatToParts(Date.now()).find(x=>x.type==='timeZoneName')?.value||tz);
+  const d=n=>new Date(Date.parse(today())+n*864e5).toISOString().slice(0,10)+'T00:00:00+00:00';
+  const ids=brands.map(b=>String(b.id));for(const k of byBrand.keys())if(!ids.includes(k))byBrand.delete(k);
+  if(!ids.length){posts=[];stored=Date.now();hero();draw();freshness()}
+  for(const id of ids){
+   const input={brandId:id,fromDate:d(-7),toDate:d(180),timezone:tz};
+   accept(id,await mcp.callTool(SERVER,POSTS,input,opt));
+   stops.push(mcp.watchTool(SERVER,POSTS,input,e=>{try{e.type==='data'?accept(id,e.result):fail(e.error)}catch(x){fail(x)}},{cache:{staleTime:60000},refetchInterval:300000}));
+  }
+ }catch(e){fail(e)}
+ busy=false;$('refresh').disabled=false;
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.id==='refresh'||'retry'in b.dataset)return load(true);
+ if(b.dataset.k){ui[b.dataset.k]=b.dataset.v;try{localStorage.setItem('schedule-ui',JSON.stringify(ui))}catch{}draw()}
+ if(b.dataset.m){const [y,m]=month.split('-').map(Number);month=new Date(Date.UTC(y,m-1+ +b.dataset.m,1)).toISOString().slice(0,7);draw();document.querySelector(`[data-m="${b.dataset.m}"]`).focus()}
+ if(b.dataset.day){ui.view='list';draw();$('d-'+b.dataset.day)?.scrollIntoView()}
+});
+setInterval(tick,1000);
+load();
+}
+</script></body></html>
