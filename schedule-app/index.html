@@ -49,9 +49,11 @@ dl{margin:0 0 8px;display:grid;gap:10px}dt{font-size:14px;color:var(--soft)}dd{m
 .cell.today{border-color:var(--hot)}
 .chip{border-radius:6px;padding:2px 5px;background:var(--sky);font-size:13px;white-space:nowrap;overflow:hidden}
 .chip.draft{background:var(--draft);color:#24174a}
+.chip.posted{background:none;box-shadow:inset 0 0 0 2px var(--line)}
 .note{max-width:62ch;padding:24px 0}.note button{margin-top:16px}
 #making{border-bottom:2px solid var(--line)}#msum{color:var(--soft)}
 .job{padding:16px 0 4px}.job p{font-size:15px;color:var(--soft);overflow-wrap:anywhere}.job .now{color:var(--ink);font-weight:700}
+#mlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:8px 40px;align-items:start}.part{padding:8px 0}
 .steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px 0}
 .steps i{height:12px;border-radius:4px;background:var(--line)}.steps .on{background:var(--btn)}.steps .cur{background:var(--hot)}
 footer{color:var(--soft);font-size:15px}
@@ -67,7 +69,7 @@ footer{color:var(--soft);font-size:15px}
  <div class="bar" id="bar" hidden>
   <div class="set" role="group" aria-label="View"><button data-k="view" data-v="list">List</button><button data-k="view" data-v="month">Month</button></div>
   <div class="set" role="group" aria-label="Platform"><button data-k="net" data-v="all">Both</button><button data-k="net" data-v="youtube">YouTube</button><button data-k="net" data-v="tiktok">TikTok</button></div>
-  <div class="set" role="group" aria-label="Status"><button data-k="state" data-v="all">Everything</button><button data-k="state" data-v="live">Scheduled</button><button data-k="state" data-v="draft">Drafts</button></div>
+  <div class="set" role="group" aria-label="Status"><button data-k="state" data-v="all">Everything</button><button data-k="state" data-v="live">Scheduled</button><button data-k="state" data-v="draft">Drafts</button><button data-k="state" data-v="posted">Posted</button></div>
  </div>
  <div id="out"></div>
 </main>
@@ -75,8 +77,14 @@ footer{color:var(--soft);font-size:15px}
 <script>
 {
 const SERVER='Metricool Social Media Management',POSTS='getScheduledPosts',REPO='https://github.com/thesneakyonions/story-videos/blob/main/';
-// Repo videos that have a thumbnail in thumbs/. Add a line when a new story is added.
-const VIDEOS={'gravity-takes-tuesdays-off':3,'the-regret-machine':4,'your-number':3};
+// Stories with thumbnails at thumbs/<slug>-part-<n>.jpg. match is tested on a post's YouTube and TikTok titles.
+// inRepo is false once the videos are removed from the main branch, so no dead GitHub link shows.
+const STORIES=[
+ {slug:'gravity-takes-tuesdays-off',parts:3,match:/gravity takes tuesdays off/i,inRepo:true},
+ {slug:'three-hundred-ducks',parts:3,match:/300 ducks/i,inRepo:true},
+ {slug:'the-regret-machine',parts:4,match:/the regret machine/i,inRepo:false},
+ {slug:'your-number',parts:3,match:/your number/i,inRepo:false},
+];
 const NAMES={youtube:'YouTube',tiktok:'TikTok'};
 const $=i=>document.getElementById(i),esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 let mcp,posts=null,tz='America/New_York',stored=0,month=null,busy=false,stops=[];
@@ -95,12 +103,11 @@ const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
 function shape(p){
  const wall=String(p.publicationDate.dateTime).slice(0,19),z=p.publicationDate.timezone||tz;
- const name=p.tiktokData?.title||p.youtubeData?.title||p.text||'Untitled',m=/^(.*?)\s*\|\s*Part (\d+)/i.exec(name);
- const slug=m?m[1].toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,''):'',part=m?+m[2]:0;
- const known=Object.hasOwn(VIDEOS,slug)&&part>0&&part<=VIDEOS[slug];
+ const name=p.tiktokData?.title||p.youtubeData?.title||p.text||'Untitled',titles=[p.tiktokData?.title,p.youtubeData?.title].filter(Boolean).join(' | ');
+ const part=+(/part (\d+)/i.exec(titles)?.[1]||0),story=STORIES.find(x=>x.match.test(titles)&&part>0&&part<=x.parts);
  const nets=(p.providers||[]).filter(x=>Object.hasOwn(NAMES,x.network));
  return{wall,day:wall.slice(0,10),at:instant(wall,z),name,part,nets,text:p.text,yt:p.youtubeData,tt:p.tiktokData,draft:!!p.draft,auto:!!p.autoPublish,media:(p.media||[])[0],
-  thumb:known?`thumbs/${slug}-part-${part}.jpg`:'',file:known?`${slug}/part-${part}.mp4`:''};
+  thumb:story?`thumbs/${story.slug}-part-${part}.jpg`:'',file:story?.inRepo?`${story.slug}/part-${part}.mp4`:''};
 }
 const bad=n=>/ERROR|FAIL|REJECT/i.test(n.status),done=n=>/PUBLISHED/i.test(n.status);
 function status(p){
@@ -110,7 +117,7 @@ function status(p){
  if(!p.auto)return['draft','Manual, won’t auto-post'];
  return p.at<Date.now()?['','Due, waiting on Metricool']:['','Scheduled'];
 }
-const willPost=p=>!p.draft&&p.auto&&!p.nets.every(done);
+const posted=p=>p.nets.length>0&&p.nets.every(done),willPost=p=>!p.draft&&p.auto&&!posted(p),stateOf=p=>posted(p)?'posted':willPost(p)?'live':'draft';
 const pic=(p,alt)=>p.thumb?`<img class="pic" src="${esc(p.thumb)}" alt="${alt?esc(p.name):''}">`:`<div class="pic blank">${p.part?'Part '+p.part:'Video'}</div>`;
 const link=(u,t)=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}">${t}</a>`:'';
 const privacy=(p,n)=>{const v=n==='youtube'?p.yt?.privacy:p.tt?.privacyOption;return v?({public:'public',private:'private',unlisted:'unlisted',PUBLIC_TO_EVERYONE:'public',SELF_ONLY:'only you',MUTUAL_FOLLOW_FRIENDS:'friends',FOLLOWER_OF_CREATOR:'followers'}[v]||v):''};
@@ -118,9 +125,9 @@ function card(p){
  const s=status(p),row=(t,v)=>v?`<div><dt>${t}</dt><dd>${esc(v)}</dd></div>`:'';
  return `<article class="post">${pic(p)}<div><p class="time">${esc(clock(p))} <span class="tag ${s[0]}">${s[1]}</span></p><h3>${esc(p.name)}</h3>
  <p class="nets">${p.nets.map(n=>`<span><b>${NAMES[n.network]}</b> ${esc([privacy(p,n.network),bad(n)?'failed: '+(n.detailedStatus||''):done(n)?'posted':''].filter(Boolean).join(', '))}</span>`).join('')}</p>
- <details><summary>Caption and video</summary><dl>${row('YouTube title',p.yt?.title)}${row('TikTok title',p.tt?.title)}${row('Caption',p.text)}</dl><p class="links">${link(p.media,'Watch the queued video')}${p.file?link(REPO+p.file,'Open in GitHub'):''}</p></details></div></article>`;
+ <details><summary>Caption and video</summary><dl>${row('YouTube title',p.yt?.title)}${row('TikTok title',p.tt?.title)}${row('Caption',p.text)}</dl><p class="links">${p.nets.map(n=>done(n)?link(n.publicUrl,'Watch on '+NAMES[n.network]):'').join('')}${posted(p)?'':link(p.media,'Watch the queued video')}${p.file?link(REPO+p.file,'Open in GitHub'):''}</p></details></div></article>`;
 }
-function filtered(){return posts.filter(p=>(ui.net==='all'||p.nets.some(n=>n.network===ui.net))&&(ui.state==='all'||(ui.state==='live')===willPost(p)))}
+function filtered(){return posts.filter(p=>(ui.net==='all'||p.nets.some(n=>n.network===ui.net))&&(ui.state==='all'||ui.state===stateOf(p)))}
 
 function hero(){
  const n=posts.find(p=>willPost(p)&&p.at>Date.now());
@@ -143,15 +150,15 @@ function draw(){
  document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',ui[b.dataset.k]===b.dataset.v));
  const list=filtered(),days=new Map();list.forEach(p=>days.set(p.day,[...(days.get(p.day)||[]),p]));
  if(ui.view==='list'){
-  $('out').innerHTML=list.length?[...days].map(([d,l])=>`<section class="day" id="d-${esc(d)}"><h2>${esc(dayName(d))}<span>${esc(fmt(d,{month:'long',day:'numeric',year:'numeric'}))}</span></h2>${l.map(card).join('')}</section>`).join(''):`<p class="note">${posts.length?'No posts match these filters.':'Nothing is queued from the last week through the next six months.'}</p>`;
+  $('out').innerHTML=list.length?[...days].map(([d,l])=>`<section class="day" id="d-${esc(d)}"><h2>${esc(dayName(d))}<span>${esc(fmt(d,{month:'long',day:'numeric',year:'numeric'}))}</span></h2>${l.map(card).join('')}</section>`).join(''):`<p class="note">${posts.length?'No posts match these filters.':'Nothing is posted or queued from the last week through the next six months.'}</p>`;
   return;
  }
  month??=(posts.find(p=>p.at>Date.now())?.day||today()).slice(0,7);
  const [y,m]=month.split('-').map(Number),lead=new Date(Date.UTC(y,m-1,1)).getUTCDay(),len=new Date(Date.UTC(y,m,0)).getUTCDate();
  let cells='';for(let i=1;i<=len;i++){const d=`${month}-${String(i).padStart(2,'0')}`,l=days.get(d)||[],t=d===today()?' today':'';
-  const inner=i+l.map(p=>`<span class="chip ${willPost(p)?'':'draft'}">${esc(clock(p))}</span>`).join('');
+  const inner=i+l.map(p=>`<span class="chip ${stateOf(p)}">${esc(clock(p))}</span>`).join('');
   cells+=l.length?`<button class="cell${t}" data-day="${d}" aria-label="${esc(fmt(d,{month:'long',day:'numeric'}))}, ${plural(l.length,'post')}">${inner}</button>`:`<div class="cell${t}">${inner}</div>`}
- $('out').innerHTML=`<div class="mhead"><h2>${esc(fmt(month+'-01',{month:'long',year:'numeric'}))}</h2><button data-m="-1" aria-label="Previous month">←</button><button data-m="1" aria-label="Next month">→</button></div><div class="grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><p class="note">Yellow is a draft or manual post. The rest are set to go out. Pick a day to see its videos.</p>`;
+ $('out').innerHTML=`<div class="mhead"><h2>${esc(fmt(month+'-01',{month:'long',year:'numeric'}))}</h2><button data-m="-1" aria-label="Previous month">←</button><button data-m="1" aria-label="Next month">→</button></div><div class="grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><p class="note">Filled is set to go out, yellow is a draft or manual post, and an outline has already posted. Pick a day to see its videos.</p>`;
 }
 function freshness(extra){$('fresh').textContent=extra||(stored?'Updated '+new Date(stored).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')}
 
@@ -215,9 +222,11 @@ function progress(){
  const live=jobs.map(j=>({...j,n:Math.min(6,Math.max(0,Math.floor(+j.step)||0)),t:Date.parse(j.updated)||0})).filter(j=>j.n<6||Date.now()-j.t<864e5).sort((a,b)=>String(a.story??'').localeCompare(String(b.story??''))||(+a.part||0)-(+b.part||0));
  const ready=live.filter(j=>j.n===6).length;
  $('msum').textContent=live.length?`${ready} of ${plural(live.length,'video')} finished`+(trouble?'. '+trouble:''):trouble||'No batch in progress. When Claude starts your next videos, each one shows up here.';
- $('mlist').innerHTML=live.map(j=>{const quiet=j.n<6&&!j.blocked&&Date.now()-j.t>36e5;
-  return `<article class="job"><h3>${esc(j.story||'Untitled')}${j.part?', part '+esc(j.part):''}</h3><div class="steps" role="img" aria-label="${j.n} of 6 steps done">${STEPS.map((_,i)=>`<i class="${i<j.n?'on':i===j.n?'cur':''}"></i>`).join('')}</div>
-  <p class="now">${j.n===6?'Finished and scheduled':`${j.blocked?'<span class="tag draft">Needs you</span> ':''}Step ${j.n+1} of 6: ${STEPS[j.n]}`}</p>${j.note?`<p>${esc(j.note)}</p>`:''}${j.t?`<p>${quiet?'No news since ':'Updated '}${ago(j.t)}</p>`:''}</article>`}).join('');
+ const groups=new Map();live.forEach(j=>{const k=String(j.story||'Untitled');groups.set(k,[...(groups.get(k)||[]),j])});
+ const open=l=>l.some(j=>j.n<6);
+ $('mlist').innerHTML=[...groups].sort(([,a],[,b])=>open(b)-open(a)||Math.max(...b.map(j=>j.t))-Math.max(...a.map(j=>j.t))).map(([k,l])=>`<article class="job"><h3>${esc(k)}</h3>${open(l)?l.map(j=>{
+  const quiet=j.n<6&&!j.blocked&&Date.now()-j.t>36e5;
+  return `<div class="part"><p class="now">${j.part?'Part '+esc(j.part)+': ':''}${j.n===6?'finished and scheduled':STEPS[j.n].replace(/^\w/,c=>j.part?c.toLowerCase():c)+`, step ${j.n+1} of 6`}${j.blocked?' <span class="tag draft">Needs you</span>':''}</p><div class="steps" role="img" aria-label="${j.n} of 6 steps done">${STEPS.map((_,i)=>`<i class="${i<j.n?'on':i===j.n?'cur':''}"></i>`).join('')}</div>${j.note?`<p>${esc(j.note)}</p>`:''}${j.t?`<p>${quiet?'No news since ':'Updated '}${ago(j.t)}</p>`:''}</div>`}).join(''):`<p class="now">${l.length>1?`All ${l.length} parts finished`:'Finished'} and scheduled</p>`}</article>`).join('');
 }
 async function watchBatch(){
  const late=setTimeout(()=>{trouble='Can’t reach the progress list yet.';progress()},10000);
