@@ -101,6 +101,8 @@ const clock=p=>fmt(p.wall,{hour:'numeric',minute:'2-digit'});
 const dayName=d=>{const n=Math.round((Date.parse(d)-Date.parse(today()))/864e5);return n===0?'Today':n===1?'Tomorrow':n===-1?'Yesterday':fmt(d,{weekday:'long'})};
 const plural=(n,w)=>n+' '+w+(n===1?'':'s');
 
+// Drafts of stories that were dropped. They show again only if they are set to post.
+const OLD=/the regret machine|your number|test draft/i,dropped=p=>p.draft&&OLD.test([p.tiktokData?.title,p.youtubeData?.title].join(' '));
 function shape(p){
  const wall=String(p.publicationDate.dateTime).slice(0,19),z=p.publicationDate.timezone||tz;
  const name=p.tiktokData?.title||p.youtubeData?.title||p.text||'Untitled',titles=[p.tiktokData?.title,p.youtubeData?.title].filter(Boolean).join(' | ');
@@ -164,7 +166,7 @@ function freshness(extra){$('fresh').textContent=extra||(stored?'Updated '+new D
 
 function unwrap(r){let v=r?.payload??r?.structuredContent??r?.content?.find(c=>c.type==='text')?.text;if(typeof v==='string')v=JSON.parse(v);v=v?.data??v?.result??v;if(typeof v==='string'){v=JSON.parse(v);v=v?.data??v}if(!Array.isArray(v))throw{code:'shape'};return v}
 function accept(id,r){
- byBrand.set(id,unwrap(r).filter(p=>p.publicationDate?.dateTime).map(shape).filter(p=>p.nets.length));
+ byBrand.set(id,unwrap(r).filter(p=>p.publicationDate?.dateTime&&!dropped(p)).map(shape).filter(p=>p.nets.length));
  posts=[...byBrand.values()].flat().sort((a,b)=>a.at-b.at);stored=r.cache?.storedAt||Date.now();
  const open=[...document.querySelectorAll('.post')].map(x=>x.querySelector('details').open),before=document.querySelectorAll('.post').length;
  hero();draw();const now=document.querySelectorAll('.post');if(now.length===before)now.forEach((x,i)=>x.querySelector('details').open=open[i]);freshness();
