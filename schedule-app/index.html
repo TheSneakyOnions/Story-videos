@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <title>Upload schedule</title>
-<meta name="claude:search" content="A live schedule of YouTube and TikTok video uploads queued in Metricool. Shows the next upload with a countdown, a day-by-day list with thumbnails, a month calendar, and filters by platform and by scheduled or draft. Bright toy-town colours. Also: content calendar, posting planner, social media queue.">
+<meta name="claude:search" content="A live schedule of YouTube and TikTok video uploads queued in Metricool. Shows the next upload with a countdown, a day-by-day list with thumbnails, a month calendar, filters by platform and by scheduled or draft, and step-by-step progress on videos still being made. Bright toy-town colours. Also: content calendar, posting planner, social media queue.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap">
 <style>
@@ -50,6 +50,10 @@ dl{margin:0 0 8px;display:grid;gap:10px}dt{font-size:14px;color:var(--soft)}dd{m
 .chip{border-radius:6px;padding:2px 5px;background:var(--sky);font-size:13px;white-space:nowrap;overflow:hidden}
 .chip.draft{background:var(--draft);color:#24174a}
 .note{max-width:62ch;padding:24px 0}.note button{margin-top:16px}
+#making{border-bottom:2px solid var(--line)}#msum{color:var(--soft)}
+.job{padding:16px 0 4px}.job p{font-size:15px;color:var(--soft);overflow-wrap:anywhere}.job .now{color:var(--ink);font-weight:700}
+.steps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;margin:8px 0}
+.steps i{height:12px;border-radius:4px;background:var(--line)}.steps .on{background:var(--btn)}.steps .cur{background:var(--hot)}
 footer{color:var(--soft);font-size:15px}
 @media(max-width:640px){#next{grid-template-columns:minmax(0,1fr) 116px;gap:16px}.post{grid-template-columns:76px minmax(0,1fr);gap:14px}.cell{min-height:64px;padding:4px}.chip{padding:0;height:8px;font-size:0}}
 </style></head><body>
@@ -58,6 +62,7 @@ footer{color:var(--soft);font-size:15px}
  <div id="next"><div><h1 id="title">Loading your schedule…</h1><p id="count"></p><p id="when"></p></div><div id="art"></div></div>
 </header>
 <div id="warn" class="band" hidden></div>
+<section id="making" class="band" aria-labelledby="mh"><h2 id="mh">Next batch</h2><p id="msum">Checking on Claude’s progress…</p><div id="mlist"></div></section>
 <main class="band">
  <div class="bar" id="bar" hidden>
   <div class="set" role="group" aria-label="View"><button data-k="view" data-v="list">List</button><button data-k="view" data-v="month">Month</button></div>
@@ -200,6 +205,29 @@ document.addEventListener('click',e=>{
  if(b.dataset.m){const [y,m]=month.split('-').map(Number);month=new Date(Date.UTC(y,m-1+ +b.dataset.m,1)).toISOString().slice(0,7);draw();document.querySelector(`[data-m="${b.dataset.m}"]`).focus()}
  if(b.dataset.day){ui.view='list';draw();$('d-'+b.dataset.day)?.scrollIntoView()}
 });
+// Claude writes one document per video to the "batch" collection: {story, part, step, note, blocked, updated}.
+// step is how many of STEPS are finished (0 to 6). updated is an ISO time.
+const STEPS=['Script','Voice','Animation','Edit','Upload to GitHub','Schedule'];
+let jobs=null,trouble='';
+const ago=t=>{const m=Math.floor((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.floor(m/60)+' hr ago':plural(Math.floor(m/1440),'day')+' ago'};
+function progress(){
+ if(!jobs){$('msum').textContent=trouble||'Checking on Claude’s progress…';$('mlist').innerHTML='';return}
+ const live=jobs.map(j=>({...j,n:Math.min(6,Math.max(0,Math.floor(+j.step)||0)),t:Date.parse(j.updated)||0})).filter(j=>j.n<6||Date.now()-j.t<864e5).sort((a,b)=>String(a.story??'').localeCompare(String(b.story??''))||(+a.part||0)-(+b.part||0));
+ const ready=live.filter(j=>j.n===6).length;
+ $('msum').textContent=live.length?`${ready} of ${plural(live.length,'video')} finished`+(trouble?'. '+trouble:''):trouble||'No batch in progress. When Claude starts your next videos, each one shows up here.';
+ $('mlist').innerHTML=live.map(j=>{const quiet=j.n<6&&!j.blocked&&Date.now()-j.t>36e5;
+  return `<article class="job"><h3>${esc(j.story||'Untitled')}${j.part?', part '+esc(j.part):''}</h3><div class="steps" role="img" aria-label="${j.n} of 6 steps done">${STEPS.map((_,i)=>`<i class="${i<j.n?'on':i===j.n?'cur':''}"></i>`).join('')}</div>
+  <p class="now">${j.n===6?'Finished and scheduled':`${j.blocked?'<span class="tag draft">Needs you</span> ':''}Step ${j.n+1} of 6: ${STEPS[j.n]}`}</p>${j.note?`<p>${esc(j.note)}</p>`:''}${j.t?`<p>${quiet?'No news since ':'Updated '}${ago(j.t)}</p>`:''}</article>`}).join('');
+}
+async function watchBatch(){
+ const late=setTimeout(()=>{trouble='Can’t reach the progress list yet.';progress()},10000);
+ const lost=()=>{clearTimeout(late);trouble='Live progress isn’t available right now. Reopen the page to try again.';progress()};
+ try{
+  const db=await claude.use('db');if(!db)return lost();
+  db.collection('batch').onSnapshot(s=>{jobs=s.docs.map(d=>d.data());if(!s.metadata.fromCache){clearTimeout(late);trouble=''}else if(s.empty)jobs=null;progress()},lost);
+ }catch{lost()}
+}
+watchBatch();setInterval(progress,60000);
 setInterval(tick,1000);
 load();
 }
