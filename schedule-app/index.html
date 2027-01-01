@@ -78,10 +78,16 @@ footer{color:var(--soft);font-size:15px}
 {
 const SERVER='Metricool Social Media Management',POSTS='getScheduledPosts',REPO='https://github.com/thesneakyonions/story-videos/blob/main/';
 // Stories with thumbnails at thumbs/<slug>-part-<n>.jpg. match is tested on a post's YouTube and TikTok titles.
+// take is the ending of the file name when a newer version of the video was posted.
 // inRepo is false once the videos are removed from the main branch, so no dead GitHub link shows.
 const STORIES=[
  {slug:'gravity-takes-tuesdays-off',parts:3,match:/gravity takes tuesdays off/i,inRepo:true},
- {slug:'three-hundred-ducks',parts:3,match:/300 ducks/i,inRepo:true},
+ {slug:'three-hundred-ducks',parts:3,match:/300 ducks|swimming in my pool/i,inRepo:true},
+ {slug:'the-driveway-toll-booth',parts:3,match:/toll booth in my driveway/i,inRepo:true},
+ {slug:'the-wishing-well-has-a-manager',parts:3,match:/wishing well has a manager/i,inRepo:true},
+ {slug:'time-took-a-day-off',parts:3,match:/time took a day off/i,inRepo:true},
+ {slug:'the-porch-pirate',parts:3,match:/stealing my packages/i,inRepo:true,take:'-v2'},
+ {slug:'the-giant-leaf-neighbor',parts:3,match:/blowing his leaves/i,inRepo:true,take:'-v2'},
  {slug:'the-regret-machine',parts:4,match:/the regret machine/i,inRepo:false},
  {slug:'your-number',parts:3,match:/your number/i,inRepo:false},
 ];
@@ -109,17 +115,18 @@ function shape(p){
  const part=+(/part (\d+)/i.exec(titles)?.[1]||0),story=STORIES.find(x=>x.match.test(titles)&&part>0&&part<=x.parts);
  const nets=(p.providers||[]).filter(x=>Object.hasOwn(NAMES,x.network));
  return{wall,day:wall.slice(0,10),at:instant(wall,z),name,part,nets,text:p.text,yt:p.youtubeData,tt:p.tiktokData,draft:!!p.draft,auto:!!p.autoPublish,media:(p.media||[])[0],
-  thumb:story?`thumbs/${story.slug}-part-${part}.jpg`:'',file:story?.inRepo?`${story.slug}/part-${part}.mp4`:''};
+  thumb:story?`thumbs/${story.slug}-part-${part}.jpg`:'',file:story?.inRepo?`${story.slug}/part-${part}${story.take||''}.mp4`:''};
 }
 const bad=n=>/ERROR|FAIL|REJECT/i.test(n.status),done=n=>/PUBLISHED/i.test(n.status);
 function status(p){
- if(p.nets.some(bad))return['bad','Failed'];
+ if(p.nets.some(bad))return['bad',p.nets.every(bad)?'Failed':'Failed on '+p.nets.filter(bad).map(n=>NAMES[n.network]).join(' and ')];
  if(p.nets.length&&p.nets.every(done))return['','Posted'];
  if(p.draft)return['draft','Draft, won’t post'];
  if(!p.auto)return['draft','Manual, won’t auto-post'];
  return p.at<Date.now()?['','Due, waiting on Metricool']:['','Scheduled'];
 }
-const posted=p=>p.nets.length>0&&p.nets.every(done),willPost=p=>!p.draft&&p.auto&&!posted(p),stateOf=p=>posted(p)?'posted':willPost(p)?'live':'draft';
+// A post is over once each network has posted or failed
+const posted=p=>p.nets.length>0&&p.nets.every(n=>done(n)||bad(n)),willPost=p=>!p.draft&&p.auto&&!posted(p),stateOf=p=>posted(p)?'posted':willPost(p)?'live':'draft';
 const pic=(p,alt)=>p.thumb?`<img class="pic" src="${esc(p.thumb)}" alt="${alt?esc(p.name):''}">`:`<div class="pic blank">${p.part?'Part '+p.part:'Video'}</div>`;
 const link=(u,t)=>/^https:\/\//.test(u||'')?`<a href="${esc(u)}">${t}</a>`:'';
 const privacy=(p,n)=>{const v=n==='youtube'?p.yt?.privacy:p.tt?.privacyOption;return v?({public:'public',private:'private',unlisted:'unlisted',PUBLIC_TO_EVERYONE:'public',SELF_ONLY:'only you',MUTUAL_FOLLOW_FRIENDS:'friends',FOLLOWER_OF_CREATOR:'followers'}[v]||v):''};
@@ -160,7 +167,7 @@ function draw(){
  let cells='';for(let i=1;i<=len;i++){const d=`${month}-${String(i).padStart(2,'0')}`,l=days.get(d)||[],t=d===today()?' today':'';
   const inner=i+l.map(p=>`<span class="chip ${stateOf(p)}">${esc(clock(p))}</span>`).join('');
   cells+=l.length?`<button class="cell${t}" data-day="${d}" aria-label="${esc(fmt(d,{month:'long',day:'numeric'}))}, ${plural(l.length,'post')}">${inner}</button>`:`<div class="cell${t}">${inner}</div>`}
- $('out').innerHTML=`<div class="mhead"><h2>${esc(fmt(month+'-01',{month:'long',year:'numeric'}))}</h2><button data-m="-1" aria-label="Previous month">←</button><button data-m="1" aria-label="Next month">→</button></div><div class="grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><p class="note">Filled is set to go out, yellow is a draft or manual post, and an outline has already posted. Pick a day to see its videos.</p>`;
+ $('out').innerHTML=`<div class="mhead"><h2>${esc(fmt(month+'-01',{month:'long',year:'numeric'}))}</h2><button data-m="-1" aria-label="Previous month">←</button><button data-m="1" aria-label="Next month">→</button></div><div class="grid">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<i>${d}</i>`).join('')}${'<span></span>'.repeat(lead)}${cells}</div><p class="note">Filled is set to go out, yellow is a draft or manual post, and an outline is over (posted or failed). Pick a day to see its videos.</p>`;
 }
 function freshness(extra){$('fresh').textContent=extra||(stored?'Updated '+new Date(stored).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):'')}
 
